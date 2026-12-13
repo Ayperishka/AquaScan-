@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AquaScan — анализ воды</title>
+<link rel="manifest" href="./manifest.json">
 <style>
   * { box-sizing: border-box; }
   body {
@@ -176,6 +177,11 @@ function showTurbidity(t) {
   else if (t < 55) msg = 'Вода слегка мутная. Возможно, влияет свет или стекло.';
   else msg = 'Вода на фото выглядит мутной. Пить её без проверки нельзя.';
   document.getElementById('turbText').textContent = msg;
+}
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js');
 }
 </script>
 </body>
