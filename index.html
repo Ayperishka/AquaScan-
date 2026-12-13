@@ -2,75 +2,183 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AquaScan</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AquaScan — анализ воды</title>
 <style>
-body{font-family:Arial,sans-serif;background:#0b1e2d;color:#fff;margin:0;padding:16px;max-width:520px;margin:auto}
-h1{color:#4fc3f7}
-button,input{font-size:16px}
-.btn{display:block;background:#4fc3f7;color:#000;padding:14px;border-radius:10px;text-align:center;margin:12px 0}
-canvas{width:100%;border-radius:8px;background:#000;margin-top:8px}
-.box{background:#12324a;padding:12px;border-radius:10px;margin-top:12px}
-.note{font-size:13px;color:#ffcc80}
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px;
+    font-family: -apple-system, system-ui, sans-serif;
+    background: #0b1220; color: #e8eef7;
+  }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: #8fa3bd; font-size: 13px; margin-bottom: 16px; }
+  .card {
+    background: #14203a; border-radius: 14px;
+    padding: 14px; margin-bottom: 14px;
+  }
+  .btns { display: flex; gap: 10px; }
+  button, .filelabel {
+    flex: 1; padding: 14px; border: none; border-radius: 10px;
+    font-size: 15px; font-weight: 600; cursor: pointer;
+    background: #2b6cf6; color: #fff; text-align: center;
+  }
+  .filelabel { background: #1d2f52; }
+  input[type=file] { display: none; }
+  canvas { width: 100%; border-radius: 10px; display: block; }
+  #preview { max-height: 260px; object-fit: contain; background: #000; }
+  .row { display: flex; gap: 10px; margin-top: 12px; }
+  .chip { flex: 1; border-radius: 10px; padding: 12px 6px; text-align: center; }
+  .chip .lbl { font-size: 12px; opacity: .8; }
+  .chip .val { font-size: 22px; font-weight: 700; }
+  .r { background: #7a1f2b; } .g { background: #1f5a2b; } .b { background: #1f3a7a; }
+  .turb { text-align: center; }
+  .turb .big { font-size: 34px; font-weight: 700; }
+  .bar { height: 12px; background: #1d2f52; border-radius: 6px; overflow: hidden; margin-top: 10px; }
+  .bar > div { height: 100%; background: linear-gradient(90deg,#39d98a,#f7c948,#ff5c5c); }
+  .note { font-size: 12px; color: #8fa3bd; line-height: 1.5; margin-top: 10px; }
 </style>
 </head>
 <body>
-<h1>AquaScan</h1>
-<p>Сфотографируй спектр от CD-диска в тёмной коробке или загрузи фото.</p>
-<label class="btn">Сделать или выбрать фото
-<input id="f" type="file" accept="image/*" style="display:none">
-</label>
-<canvas id="c" width="400" height="200"></canvas>
-<h3>Профиль спектра (R, G, B)</h3>
-<canvas id="g" width="400" height="160"></canvas>
-<div class="box" id="out">Результат появится здесь.</div>
-<p class="note">Это предварительная оптическая оценка по фото. Она не доказывает, что вода безопасна для питья. Для настоящей проверки нужен лабораторный анализ.</p>
+  <h1>AquaScan</h1>
+  <div class="sub">Оптическая оценка воды по фотографии</div>
+
+  <div class="card">
+    <div class="btns">
+      <label class="filelabel" for="file">Выбрать фото</label>
+      <button id="camBtn">Сделать фото</button>
+    </div>
+    <input type="file" id="file" accept="image/*">
+    <input type="file" id="cam" accept="image/*" capture="environment">
+  </div>
+
+  <div class="card" id="previewCard" style="display:none">
+    <img id="preview" alt="фото">
+  </div>
+
+  <div class="card" id="rgbCard" style="display:none">
+    <div class="row">
+      <div class="chip r"><div class="lbl">R</div><div class="val" id="rv">0</div></div>
+      <div class="chip g"><div class="lbl">G</div><div class="val" id="gv">0</div></div>
+      <div class="chip b"><div class="lbl">B</div><div class="val" id="bv">0</div></div>
+    </div>
+    <canvas id="spectrum" height="160"></canvas>
+  </div>
+
+  <div class="card turb" id="turbCard" style="display:none">
+    <div class="lbl" style="font-size:13px;color:#8fa3bd">Оценка мутности</div>
+    <div class="big" id="turbVal">—</div>
+    <div class="bar"><div id="turbBar" style="width:0%"></div></div>
+    <div class="note" id="turbText"></div>
+  </div>
+
+  <div class="note">
+    Приложение оценивает цвета и прозрачность по снимку. Это не доказывает
+    безопасность воды и не заменяет лабораторный анализ. Пить такую воду
+    без проверки нельзя.
+  </div>
+
 <script>
-const f=document.getElementById('f'),c=document.getElementById('c'),g=document.getElementById('g'),out=document.getElementById('out');
-f.onchange=function(e){
-  const file=e.target.files[0];
-  if(!file)return;
-  const img=new Image();
-  img.onload=function(){analyze(img);};
-  img.src=URL.createObjectURL(file);
-};
-function analyze(img){
-  const w=400,h=Math.round(img.height*w/img.width);
-  c.width=w;c.height=h;
-  const x=c.getContext('2d');
-  x.drawImage(img,0,0,w,h);
-  const x0=Math.round(w*0.3),y0=Math.round(h*0.3),cw=Math.round(w*0.4),ch=Math.round(h*0.4);
-  const d=x.getImageData(x0,y0,cw,ch).data;
-  let r=0,gr=0,b=0;
-  const n=cw*ch;
-  for(let i=0;i<d.length;i+=4){r+=d[i];gr+=d[i+1];b+=d[i+2];}
-  r/=n;gr/=n;b/=n;
-  const br=(r+gr+b)/3;
-  const sp=Math.max(r,gr,b)-Math.min(r,gr,b);
-  let verdict;
-  if(br<50){verdict='Фото слишком тёмное. Сделай снимок ярче.';}
-  else if(sp>70){verdict='Заметная окраска. Нужна осторожность, вода требует лабораторной проверки.';}
-  else if(br<110){verdict='Возможна мутность или поглощение света. Нужна проверка.';}
-  else{verdict='Явных визуальных отклонений нет, но это не гарантия безопасности.';}
-  out.innerHTML='<b>R:</b> '+r.toFixed(0)+' <b>G:</b> '+gr.toFixed(0)+' <b>B:</b> '+b.toFixed(0)+
-    '<br><b>Яркость:</b> '+br.toFixed(0)+'<br><b>Разброс каналов:</b> '+sp.toFixed(0)+'<br><br>'+verdict;
-  const gx=g.getContext('2d');
-  gx.clearRect(0,0,g.width,g.height);
-  gx.fillStyle='#000';gx.fillRect(0,0,g.width,g.height);
-  const cols=['#ff5252','#69f0ae','#40c4ff'];
-  for(let k=0;k<3;k++){
-    gx.beginPath();gx.strokeStyle=cols[k];gx.lineWidth=2;
-    for(let i=0;i<cw;i++){
-      let s=0;
-      for(let j=0;j<ch;j++){s+=d[(j*cw+i)*4+k];}
-      s/=ch;
-      const px=i*g.width/cw,py=g.height-(s/255)*g.height;
-      if(i===0)gx.moveTo(px,py);else gx.lineTo(px,py);
-    }
-    gx.stroke();
+const fileInput = document.getElementById('file');
+const camInput  = document.getElementById('cam');
+const preview   = document.getElementById('preview');
+
+document.getElementById('camBtn').onclick = () => camInput.click();
+fileInput.onchange = e => handleFile(e.target.files[0]);
+camInput.onchange  = e => handleFile(e.target.files[0]);
+
+function handleFile(file) {
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  preview.onload = () => { URL.revokeObjectURL(url); analyze(); };
+  preview.src = url;
+  document.getElementById('previewCard').style.display = 'block';
+}
+
+function analyze() {
+  const w = preview.naturalWidth, h = preview.naturalHeight;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(preview, 0, 0);
+
+  const bw = Math.floor(w * 0.5), bh = Math.floor(h * 0.5);
+  const bx = Math.floor((w - bw) / 2), by = Math.floor((h - bh) / 2);
+  const data = ctx.getImageData(bx, by, bw, bh).data;
+
+  let r = 0, g = 0, b = 0, n = 0;
+  const lum = [];
+  for (let i = 0; i < data.length; i += 4) {
+    r += data[i]; g += data[i+1]; b += data[i+2];
+    lum.push(0.299*data[i] + 0.587*data[i+1] + 0.114*data[i+2]);
+    n++;
   }
+  r = Math.round(r/n); g = Math.round(g/n); b = Math.round(b/n);
+
+  document.getElementById('rv').textContent = r;
+  document.getElementById('gv').textContent = g;
+  document.getElementById('bv').textContent = b;
+
+  drawSpectrum(r, g, b);
+
+  const mean = lum.reduce((a,x)=>a+x,0)/lum.length;
+  const variance = lum.reduce((a,x)=>a+(x-mean)*(x-mean),0)/lum.length;
+  const contrast = Math.sqrt(variance);
+  const normContrast = Math.min(contrast / 60, 1);
+  const bright = mean / 255;
+  let turbidity = Math.round((1 - normContrast) * 0.6 * 100 + bright * 0.4 * 100);
+  turbidity = Math.max(0, Math.min(100, turbidity));
+
+  showTurbidity(turbidity);
+
+  document.getElementById('rgbCard').style.display = 'block';
+  document.getElementById('turbCard').style.display = 'block';
+}
+
+function drawSpectrum(r, g, b) {
+  const cv = document.getElementById('spectrum');
+  const W = cv.clientWidth || 320, H = 160;
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+
+  const vals = [r, g, b];
+  const colors = ['#ff4d4d', '#4dff88', '#4d8cff'];
+  const labels = ['R', 'G', 'B'];
+  const barW = (W - 40) / 3;
+
+  vals.forEach((v, i) => {
+    const x = 20 + i * barW;
+    const bh = (v / 255) * (H - 40);
+    ctx.fillStyle = colors[i];
+    ctx.fillRect(x + 10, H - 20 - bh, barW - 20, bh);
+    ctx.fillStyle = '#c9d6e8';
+    ctx.font = '14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(labels[i], x + barW/2, H - 4);
+    ctx.fillText(v, x + barW/2, H - 24 - bh);
+  });
+
+  ctx.strokeStyle = '#5c7499';
+  ctx.setLineDash([4,4]);
+  ctx.beginPath();
+  ctx.moveTo(10, 20);
+  ctx.lineTo(W - 10, 20);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function showTurbidity(t) {
+  document.getElementById('turbVal').textContent = t + '%';
+  document.getElementById('turbBar').style.width = t + '%';
+  let msg;
+  if (t < 25) msg = 'Вода на фото выглядит прозрачной. Но снимок не заменяет лабораторию.';
+  else if (t < 55) msg = 'Вода слегка мутная. Возможно, влияет свет или стекло.';
+  else msg = 'Вода на фото выглядит мутной. Пить её без проверки нельзя.';
+  document.getElementById('turbText').textContent = msg;
 }
 </script>
 </body>
 </html>
+
 
