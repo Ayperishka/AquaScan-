@@ -1,1 +1,76 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AquaScan</title>
+<style>
+body{font-family:Arial,sans-serif;background:#0b1e2d;color:#fff;margin:0;padding:16px;max-width:520px;margin:auto}
+h1{color:#4fc3f7}
+button,input{font-size:16px}
+.btn{display:block;background:#4fc3f7;color:#000;padding:14px;border-radius:10px;text-align:center;margin:12px 0}
+canvas{width:100%;border-radius:8px;background:#000;margin-top:8px}
+.box{background:#12324a;padding:12px;border-radius:10px;margin-top:12px}
+.note{font-size:13px;color:#ffcc80}
+</style>
+</head>
+<body>
+<h1>AquaScan</h1>
+<p>Сфотографируй спектр от CD-диска в тёмной коробке или загрузи фото.</p>
+<label class="btn">Сделать или выбрать фото
+<input id="f" type="file" accept="image/*" style="display:none">
+</label>
+<canvas id="c" width="400" height="200"></canvas>
+<h3>Профиль спектра (R, G, B)</h3>
+<canvas id="g" width="400" height="160"></canvas>
+<div class="box" id="out">Результат появится здесь.</div>
+<p class="note">Это предварительная оптическая оценка по фото. Она не доказывает, что вода безопасна для питья. Для настоящей проверки нужен лабораторный анализ.</p>
+<script>
+const f=document.getElementById('f'),c=document.getElementById('c'),g=document.getElementById('g'),out=document.getElementById('out');
+f.onchange=function(e){
+  const file=e.target.files[0];
+  if(!file)return;
+  const img=new Image();
+  img.onload=function(){analyze(img);};
+  img.src=URL.createObjectURL(file);
+};
+function analyze(img){
+  const w=400,h=Math.round(img.height*w/img.width);
+  c.width=w;c.height=h;
+  const x=c.getContext('2d');
+  x.drawImage(img,0,0,w,h);
+  const x0=Math.round(w*0.3),y0=Math.round(h*0.3),cw=Math.round(w*0.4),ch=Math.round(h*0.4);
+  const d=x.getImageData(x0,y0,cw,ch).data;
+  let r=0,gr=0,b=0;
+  const n=cw*ch;
+  for(let i=0;i<d.length;i+=4){r+=d[i];gr+=d[i+1];b+=d[i+2];}
+  r/=n;gr/=n;b/=n;
+  const br=(r+gr+b)/3;
+  const sp=Math.max(r,gr,b)-Math.min(r,gr,b);
+  let verdict;
+  if(br<50){verdict='Фото слишком тёмное. Сделай снимок ярче.';}
+  else if(sp>70){verdict='Заметная окраска. Нужна осторожность, вода требует лабораторной проверки.';}
+  else if(br<110){verdict='Возможна мутность или поглощение света. Нужна проверка.';}
+  else{verdict='Явных визуальных отклонений нет, но это не гарантия безопасности.';}
+  out.innerHTML='<b>R:</b> '+r.toFixed(0)+' <b>G:</b> '+gr.toFixed(0)+' <b>B:</b> '+b.toFixed(0)+
+    '<br><b>Яркость:</b> '+br.toFixed(0)+'<br><b>Разброс каналов:</b> '+sp.toFixed(0)+'<br><br>'+verdict;
+  const gx=g.getContext('2d');
+  gx.clearRect(0,0,g.width,g.height);
+  gx.fillStyle='#000';gx.fillRect(0,0,g.width,g.height);
+  const cols=['#ff5252','#69f0ae','#40c4ff'];
+  for(let k=0;k<3;k++){
+    gx.beginPath();gx.strokeStyle=cols[k];gx.lineWidth=2;
+    for(let i=0;i<cw;i++){
+      let s=0;
+      for(let j=0;j<ch;j++){s+=d[(j*cw+i)*4+k];}
+      s/=ch;
+      const px=i*g.width/cw,py=g.height-(s/255)*g.height;
+      if(i===0)gx.moveTo(px,py);else gx.lineTo(px,py);
+    }
+    gx.stroke();
+  }
+}
+</script>
+</body>
+</html>
 
